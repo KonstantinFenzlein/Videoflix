@@ -1,0 +1,60 @@
+services:
+
+  db:
+    image: postgres:latest
+    container_name: videoflix_database
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+  redis:
+    image: redis:latest
+    container_name: videoflix_redis
+    volumes:
+      - redis_data:/data
+
+  web:
+    build:
+      context: .
+      dockerfile: backend.Dockerfile
+    env_file: .env
+    container_name: videoflix_backend
+    volumes:
+      - .:/app
+      - videoflix_media:/app/videoflix/media
+      - videoflix_static:/app/staticfiles
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Nur für die Entwicklung: Gunicorn lädt bei Codeänderungen neu. Für Produktion entfernen.
+      - GUNICORN_CMD_ARGS=--reload
+    depends_on:
+      - db
+      - redis
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend.Dockerfile
+    env_file: .env
+    container_name: videoflix_worker
+    working_dir: /app/videoflix
+    entrypoint: ["python", "manage.py", "rqworker", "default"]
+    volumes:
+      - .:/app
+      - videoflix_media:/app/videoflix/media
+    environment:
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - db
+      - redis
+
+volumes:
+  postgres_data:
+  redis_data:
+  videoflix_media:
+  videoflix_static:
